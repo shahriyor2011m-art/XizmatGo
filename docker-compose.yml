@@ -1,0 +1,85 @@
+# ==============================================================================
+# XizmatGo — Docker Compose Configuration
+# ==============================================================================
+
+services:
+  # --------------------------------------------------------------------------
+  # PostgreSQL Database
+  # --------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-xizmatgo}
+      POSTGRES_USER: ${POSTGRES_USER:-xizmatgo_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-xizmatgo_secure_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432"  # Internal only, not exposed to host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-xizmatgo_user} -d ${POSTGRES_DB:-xizmatgo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - xizmatgo_network
+
+  # --------------------------------------------------------------------------
+  # Django Backend (Gunicorn)
+  # --------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      POSTGRES_HOST: postgres
+    volumes:
+      - static_files:/app/staticfiles
+      - media_files:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8000"
+    networks:
+      - xizmatgo_network
+
+  # --------------------------------------------------------------------------
+  # Nginx Reverse Proxy
+  # --------------------------------------------------------------------------
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - static_files:/app/staticfiles:ro
+      - media_files:/app/media:ro
+    depends_on:
+      - backend
+    networks:
+      - xizmatgo_network
+
+# ==============================================================================
+# Volumes
+# ==============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  static_files:
+    driver: local
+  media_files:
+    driver: local
+
+# ==============================================================================
+# Networks
+# ==============================================================================
+networks:
+  xizmatgo_network:
+    driver: bridge

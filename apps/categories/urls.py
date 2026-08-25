@@ -1,0 +1,17 @@
+"""
+URL configuration for categories app.
+"""
+
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .views import CategoryViewSet
+
+router = DefaultRouter()
+router.register('', CategoryViewSet, basename='category')
+
+app_name = 'categories'
+
+urlpatterns = [
+    path('', include(router.urls)),
+]
